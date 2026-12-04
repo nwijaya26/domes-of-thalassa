@@ -7,7 +7,7 @@
 // lower left keeps the whole map in view.
 import { COLORS, DOME, ROVER, TOTAL_SOLS, VIEW_H, VIEW_W, WORLD_H, WORLD_W } from './config.js';
 import { clamp, distance } from './random.js';
-import { cargoCount } from './rover.js';
+import { cargoCount, cargoFull } from './rover.js';
 import { domesAlive, nearestDome, nearestSite, totalBiomass, totalPower, totalWater } from './world.js';
 
 const LOG_W = 264;
