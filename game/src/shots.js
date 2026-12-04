@@ -54,7 +54,12 @@ function nearestStockSite(world) {
 
 function goalFor(world, forcedKind) {
   const rover = world.rover;
-  // A dome about to fail comes first: haul salvage to it, or go get some.
+  // A dead battery strands the rover: recharge outranks everything.
+  if (rover.battery < 15) {
+    const hit = nearestDome(world, rover.x, rover.y);
+    if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
+  }
+  // A dome about to fail comes next: haul salvage to it, or go get some.
   const hurting = world.domes
     .filter((dome) => dome.alive && dome.integrity < 55)
     .sort((a, b) => a.integrity - b.integrity)[0];
@@ -141,6 +146,11 @@ export function stageShot(name, world, step) {
         const site = w.sites.find((s) => s.kind === kind);
         return site && !site.found;
       });
+      // The last site gets a clean dash: no repair detour steals it.
+      if (next === 'relay') {
+        const site = w.sites.find((s) => s.kind === 'relay');
+        return { x: site.x, y: site.y, radius: ROVER.workRange + 20 };
+      }
       if (next) return goalFor(w, next);
       return goalFor(w, 'fossil');
     };
