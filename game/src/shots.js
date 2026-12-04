@@ -10,7 +10,9 @@ import { nearestDome, resetWorld } from './world.js';
 
 const STEP = 1 / 30;
 
-/** Steer toward `goal`; hold work once inside its radius. */
+/** Steer toward `goal`; hold work once inside its radius. Eases off the
+ * thrust and brakes when close, so the rover settles on the spot instead
+ * of circling it. */
 function pilotInput(world, goal) {
   const rover = world.rover;
   const input = { up: false, down: false, left: false, right: false, work: false, scan: false };
@@ -23,15 +25,28 @@ function pilotInput(world, goal) {
   const turn = angleDelta(rover.angle, want);
   if (turn > 0.22) input.right = true;
   else if (turn < -0.22) input.left = true;
-  input.up = Math.abs(turn) < 1.1;
+  const speed = Math.sqrt(rover.vx * rover.vx + rover.vy * rover.vy);
+  if (dist < 170 && speed > 70) input.down = true;
+  else input.up = Math.abs(turn) < 1.1;
   return input;
 }
 
 function run(world, seconds, pickGoal, stepFn) {
   const steps = Math.floor(seconds / STEP);
+  let recharging = false;
   for (let i = 0; i < steps; i += 1) {
     if (world.over) break;
-    const goal = pickGoal(world);
+    // Hysteresis: once the battery is low, stay docked until it is
+    // nearly full — driving off half-charged just strands the rover.
+    if (world.rover.battery < 30) recharging = true;
+    if (recharging && world.rover.battery >= 85) recharging = false;
+    let goal;
+    if (recharging) {
+      const hit = nearestDome(world, world.rover.x, world.rover.y);
+      goal = hit ? { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 } : null;
+    } else {
+      goal = pickGoal(world);
+    }
     if (!goal) break;
     const input = pilotInput(world, goal);
     stepFn(input, STEP);

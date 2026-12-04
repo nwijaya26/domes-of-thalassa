@@ -26,24 +26,25 @@ export const ROVER = {
 export const DOME = {
   radius: 64,
   storeMax: 100,
-  waterUse: 0.22,
-  powerUse: 0.18,
+  waterUse: 0.16,
+  powerUse: 0.12,
   cropGrow: 0.55,
   cropNeedWater: 25,
   cropNeedPower: 25,
   wither: 0.8,
-  unloadWater: 16,
-  unloadPower: 16,
+  unloadWater: 20,
+  unloadPower: 20,
   repairPerSalvage: 22,
   rechargeRate: 26,
   rechargeCost: 0.5,
+  solarTrickle: 3,
 };
 
 export const STORM = {
   baseStart: 0.12,
   perSol: 0.028,
   gustAmp: 0.16,
-  damage: 0.5,
+  damage: 0.38,
   lowPowerMult: 1.6,
   batteryDrain: 0,
 };

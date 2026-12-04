@@ -239,10 +239,16 @@ function doWork(world, dt) {
         world.delivered += 1;
       }
     }
-    // Docked: the rover recharges from the dome's power.
-    if (rover.battery < ROVER.batteryMax && dome.power > 1) {
-      rover.battery = Math.min(ROVER.batteryMax, rover.battery + DOME.rechargeRate * dt);
-      dome.power = Math.max(0, dome.power - DOME.rechargeCost * dt);
+    // Docked: the rover recharges from the dome's power. A dome with no
+    // power left still gives the rover's own solar panels a slow trickle,
+    // so a drained rover is never stranded for good.
+    if (rover.battery < ROVER.batteryMax) {
+      if (dome.power > 1) {
+        rover.battery = Math.min(ROVER.batteryMax, rover.battery + DOME.rechargeRate * dt);
+        dome.power = Math.max(0, dome.power - DOME.rechargeCost * dt);
+      } else {
+        rover.battery = Math.min(ROVER.batteryMax, rover.battery + DOME.solarTrickle * dt);
+      }
     }
     return;
   }
@@ -302,9 +308,14 @@ export function stepWorld(world, input, dt) {
     }
   }
 
-  // Ice slowly grows back; the vent never runs dry.
+  // Ice slowly grows back, and the storm strips dust off the wreck and the
+  // fossil bed, exposing fresh salvage — nothing the crew needs runs dry.
   const ice = world.sites.find((site) => site.kind === 'ice');
   if (ice && ice.stock < ice.maxStock) ice.stock = Math.min(ice.maxStock, ice.stock + 0.02 * dt);
+  for (const kind of ['wreck', 'fossil']) {
+    const site = world.sites.find((s) => s.kind === kind);
+    if (site && site.stock < site.maxStock) site.stock = Math.min(site.maxStock, site.stock + 0.04 * dt);
+  }
 
   world.score = computeScore(world);
   if (domesAlive(world) === 0) {
