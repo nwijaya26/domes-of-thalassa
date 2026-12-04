@@ -373,7 +373,7 @@ function drawMinimap(ctx, world) {
   ctx.font = '10px system-ui, sans-serif';
   ctx.textAlign = 'left';
   ctx.fillStyle = COLORS.textDim;
-  ctx.fillText('THALASSA-9 SURFACE', x + 6, y + MAP_H - 6);
+  ctx.fillText('THALASSA-9', x + 6, y + MAP_H - 6);
 }
 
 function drawHud(ctx, world, now) {
