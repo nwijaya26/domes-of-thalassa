@@ -133,16 +133,25 @@ export function stageShot(name, world, step) {
     world.sol = 18;
     world.solTime = 20;
     steadyDomes(world);
-    // Visit every site in turn so the log fills with findings.
+    // Visit every site in turn so the log fills with findings; freeze the
+    // moment the fifth one lands, before the storm can answer back.
     const queue = ['ice', 'vent', 'wreck', 'fossil', 'relay'];
-    run(world, 220, (w) => {
+    const pickQueued = (w) => {
       const next = queue.find((kind) => {
         const site = w.sites.find((s) => s.kind === kind);
         return site && !site.found;
       });
       if (next) return goalFor(w, next);
       return goalFor(w, 'fossil');
-    }, stepFn);
+    };
+    const logSteps = Math.floor(320 / STEP);
+    for (let i = 0; i < logSteps; i += 1) {
+      if (world.over) break;
+      const goal = pickQueued(world);
+      if (!goal) break;
+      stepFn(pilotInput(world, goal), STEP);
+      if (world.sites.every((site) => site.found)) break;
+    }
     return { screen: 'play' };
   }
   // Cover: ordinary mid-game play, a few sols in.
