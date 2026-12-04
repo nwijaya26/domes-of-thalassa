@@ -5,7 +5,7 @@
 // cargo, score); the discovery log sits on the right; the rest is the
 // surface, seen through a camera that follows the rover. A minimap in the
 // lower left keeps the whole map in view.
-import { COLORS, DOME, ROVER, TOTAL_SOLS, VIEW_H, VIEW_W, WORLD_H, WORLD_W } from './config.js';
+import { COLORS, DOME, ROVER, STORM, TOTAL_SOLS, VIEW_H, VIEW_W, WORLD_H, WORLD_W } from './config.js';
 import { clamp, distance } from './random.js';
 import { cargoCount, cargoFull } from './rover.js';
 import { domesAlive, nearestDome, nearestSite, totalBiomass, totalPower, totalWater } from './world.js';
@@ -14,6 +14,8 @@ const LOG_W = 264;
 const HUD_H = 56;
 const MAP_W = 208;
 const MAP_H = 144;
+const SKY_H = 64;
+const PLAY_W = VIEW_W - LOG_W;
 
 function roundRect(ctx, x, y, w, h, r) {
   ctx.beginPath();
@@ -35,6 +37,25 @@ function bar(ctx, x, y, w, h, frac, fill, back) {
 function drawGround(ctx, world, cam) {
   ctx.fillStyle = COLORS.ground;
   ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
+  // Dusk (log shot only): a cold blue-brown night falls on the ground.
+  if (world.dusk) {
+    ctx.fillStyle = 'rgba(22,18,48,0.5)';
+    ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
+  }
+  // Frost (ice shot only): pale blue tint pooled around the ice field.
+  if (world.frost) {
+    const ice = world.sites.find((s) => s.kind === 'ice');
+    if (ice) {
+      const frost = ctx.createRadialGradient(ice.x, ice.y, 40, ice.x, ice.y, 430);
+      frost.addColorStop(0, 'rgba(190,225,255,0.55)');
+      frost.addColorStop(0.6, 'rgba(170,210,245,0.22)');
+      frost.addColorStop(1, 'rgba(170,210,245,0)');
+      ctx.fillStyle = frost;
+      ctx.fillRect(ice.x - 430, ice.y - 430, 860, 860);
+    }
+    ctx.fillStyle = 'rgba(160,200,235,0.07)';
+    ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
+  }
   // Dune bands.
   ctx.strokeStyle = 'rgba(0,0,0,0.08)';
   ctx.lineWidth = 9;
@@ -50,8 +71,9 @@ function drawGround(ctx, world, cam) {
     ctx.beginPath();
     ctx.arc(crater.x, crater.y, crater.r, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = 'rgba(255,220,180,0.18)';
-    ctx.lineWidth = 3;
+    // Muted rim arc: a faint sunlit edge, never a pale scratch.
+    ctx.strokeStyle = 'rgba(200,170,140,0.10)';
+    ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(crater.x, crater.y, crater.r * 0.85, Math.PI * 0.9, Math.PI * 1.9);
     ctx.stroke();
@@ -70,6 +92,19 @@ function drawSite(ctx, world, site, now) {
   ctx.translate(site.x, site.y);
   ctx.scale(pulse, pulse);
   if (site.kind === 'ice') {
+    // Frost halo: a pale ring + glow so the field reads even at 256px.
+    const halo = ctx.createRadialGradient(0, 0, 30, 0, 0, world.frost ? 130 : 90);
+    halo.addColorStop(0, world.frost ? 'rgba(190,225,255,0.5)' : 'rgba(190,225,255,0.25)');
+    halo.addColorStop(1, 'rgba(190,225,255,0)');
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(0, 0, world.frost ? 130 : 90, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(220,240,255,0.7)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 58, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.fillStyle = COLORS.iceDeep;
     ctx.beginPath();
     ctx.arc(0, 0, 52, 0, Math.PI * 2);
@@ -121,17 +156,30 @@ function drawSite(ctx, world, site, now) {
     ctx.arc(-38, -22, 4, 0, Math.PI * 2);
     ctx.fill();
   } else if (site.kind === 'fossil') {
-    ctx.strokeStyle = COLORS.fossil;
-    ctx.lineWidth = 7;
+    // Fossil bed: muted bone-brown ribs, thin, half-buried under dust
+    // mounds — a bed in the ground, never a pale scratch trailing the rover.
+    ctx.strokeStyle = '#a98f6a';
+    ctx.lineWidth = 3;
     ctx.lineCap = 'round';
     for (let i = 0; i < 5; i += 1) {
       ctx.beginPath();
-      ctx.arc(-36 + i * 18, 6, 16, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(-36 + i * 18, 8, 12, Math.PI * 1.15, Math.PI * 1.85);
       ctx.stroke();
     }
     ctx.beginPath();
-    ctx.arc(58, 2, 12, 0, Math.PI * 2);
+    ctx.arc(58, 4, 8, 0, Math.PI * 2);
     ctx.stroke();
+    // Dust mounds bury the lower half of the ribs.
+    ctx.fillStyle = 'rgba(138,90,59,0.85)';
+    ctx.beginPath();
+    ctx.ellipse(-30, 16, 34, 9, 0, 0, Math.PI * 2);
+    ctx.ellipse(14, 18, 30, 8, 0, 0, Math.PI * 2);
+    ctx.ellipse(52, 14, 16, 6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(164,113,78,0.7)';
+    ctx.beginPath();
+    ctx.ellipse(-8, 12, 22, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
   } else {
     // Buried relay: a dish half out of the dust.
     ctx.fillStyle = '#8a6a4a';
@@ -179,6 +227,16 @@ function drawDome(ctx, world, dome, now) {
   const green = dome.alive ? 0.25 + (dome.biomass / 100) * 0.55 : 0.05;
   ctx.save();
   ctx.translate(dome.x, dome.y);
+  // Dusk (log shot only): warm lamplight spilling out of the dome.
+  if (world.dusk && dome.alive) {
+    const lamp = ctx.createRadialGradient(0, 0, 10, 0, 0, DOME.radius + 80);
+    lamp.addColorStop(0, 'rgba(255,190,90,0.55)');
+    lamp.addColorStop(1, 'rgba(255,190,90,0)');
+    ctx.fillStyle = lamp;
+    ctx.beginPath();
+    ctx.arc(0, 0, DOME.radius + 80, 0, Math.PI * 2);
+    ctx.fill();
+  }
   // Ground pad.
   ctx.fillStyle = '#4c3a2c';
   ctx.beginPath();
@@ -247,6 +305,8 @@ function drawRover(ctx, rover, now) {
   ctx.save();
   ctx.translate(rover.x, rover.y);
   ctx.rotate(rover.angle);
+  // 1.5x scale: the rover must read at 256px wide, not be a speck.
+  ctx.scale(1.5, 1.5);
   // Headlight cone.
   const beam = ctx.createRadialGradient(26, 0, 4, 60, 0, 90);
   beam.addColorStop(0, 'rgba(255,240,180,0.20)');
@@ -260,18 +320,21 @@ function drawRover(ctx, rover, now) {
   ctx.closePath();
   ctx.fill();
   // Wheels.
-  ctx.fillStyle = '#1c1c22';
+  ctx.fillStyle = '#14141a';
   for (const wy of [-14, 0, 14]) {
     ctx.beginPath();
     ctx.arc(wy, -15, 6, 0, Math.PI * 2);
     ctx.arc(wy, 15, 6, 0, Math.PI * 2);
     ctx.fill();
   }
-  // Body.
-  ctx.fillStyle = COLORS.roverBody;
+  // Body: brighter amber, hard dark outline for silhouette.
+  ctx.fillStyle = '#f5c33c';
   roundRect(ctx, -20, -12, 42, 24, 6);
   ctx.fill();
-  ctx.fillStyle = COLORS.roverDark;
+  ctx.strokeStyle = '#1a1206';
+  ctx.lineWidth = 2.5;
+  ctx.stroke();
+  ctx.fillStyle = '#8a6a1f';
   ctx.fillRect(-20, -12, 10, 24);
   // Mast + dish.
   ctx.strokeStyle = '#3a3a3a';
@@ -299,46 +362,166 @@ function drawRover(ctx, rover, now) {
   }
   ctx.restore();
 
-  // Work progress ring.
+  // Work progress ring (sized to the 1.5x rover).
   if (rover.workTarget && rover.workProgress > 0) {
     ctx.strokeStyle = 'rgba(0,0,0,0.5)';
     ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(rover.x, rover.y, 26, 0, Math.PI * 2);
+    ctx.arc(rover.x, rover.y, 38, 0, Math.PI * 2);
     ctx.stroke();
     ctx.strokeStyle = COLORS.ok;
     ctx.beginPath();
-    ctx.arc(rover.x, rover.y, 26, -Math.PI / 2, -Math.PI / 2 + rover.workProgress * Math.PI * 2);
+    ctx.arc(rover.x, rover.y, 38, -Math.PI / 2, -Math.PI / 2 + rover.workProgress * Math.PI * 2);
     ctx.stroke();
   }
 }
 
 function drawStorm(ctx, world, cam) {
-  const s = world.storm;
-  if (s <= 0.05) return;
-  // Wind streaks across the screen.
+  const raw = world.storm;
+  if (raw <= 0.05) return;
+  // Visual storm strength ramps steeply: at 34% (cover) barely a breeze,
+  // at 70%+ (storm shot) a full dust wall. At dusk (log shot) the storm
+  // visuals are muted so the night palette can read.
+  const s = world.dusk ? raw * 0.45 : raw;
+  const streakA = clamp((raw - 0.35) * 1.4, 0.05, 0.75);
   ctx.save();
-  ctx.strokeStyle = `rgba(201,143,95,${0.10 + s * 0.25})`;
-  ctx.lineWidth = 2;
+  ctx.strokeStyle = `rgba(214,158,102,${world.dusk ? streakA * 0.7 : streakA})`;
+  ctx.lineWidth = raw > 0.5 ? 3 : 2;
   for (const p of world.dust) {
-    const sx = ((p.x - cam.x + cam.w * 4) % (cam.w + 200)) - 100;
-    const sy = ((p.y - cam.y + cam.h * 4) % (cam.h + 200)) - 100;
-    const len = 14 + s * 46;
+    const sx = ((p.x - cam.x + cam.w * 4) % (cam.w + 240)) - 120;
+    const sy = ((p.y - cam.y + cam.h * 4) % (cam.h + 240)) - 120;
+    const len = (16 + raw * raw * 140) * p.s;
     ctx.beginPath();
     ctx.moveTo(sx, sy);
     ctx.lineTo(sx + len, sy + len * 0.22);
     ctx.stroke();
   }
   ctx.restore();
-  // Dust haze + vignette as the storm grows.
+  // Whole-frame darkening + amber dust wash.
+  ctx.fillStyle = `rgba(46,24,8,${s * 0.22})`;
+  ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
   const haze = ctx.createRadialGradient(
-    cam.x + cam.w / 2, cam.y + cam.h / 2, cam.h * 0.25,
+    cam.x + cam.w / 2, cam.y + cam.h / 2, cam.h * 0.2,
     cam.x + cam.w / 2, cam.y + cam.h / 2, cam.h * 0.85,
   );
-  haze.addColorStop(0, `rgba(160,110,70,${s * 0.10})`);
-  haze.addColorStop(1, `rgba(90,55,30,${s * 0.42})`);
+  haze.addColorStop(0, `rgba(178,122,66,${s * 0.22})`);
+  haze.addColorStop(1, `rgba(96,56,28,${s * 0.55})`);
   ctx.fillStyle = haze;
   ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
+  // Red vignette at the edges — only once the storm is really blowing.
+  const vigA = clamp((s - 0.4) * 1.1, 0, 0.5);
+  if (vigA > 0) {
+    const vig = ctx.createRadialGradient(
+      cam.x + cam.w / 2, cam.y + cam.h / 2, cam.h * 0.3,
+      cam.x + cam.w / 2, cam.y + cam.h / 2, cam.h * 0.95,
+    );
+    vig.addColorStop(0, 'rgba(160,30,20,0)');
+    vig.addColorStop(1, `rgba(160,30,20,${vigA})`);
+    ctx.fillStyle = vig;
+    ctx.fillRect(cam.x, cam.y, cam.w, cam.h);
+  }
+}
+
+// Screen-space storm overlay (drawn after the sky band, over the whole
+// playfield): extra diagonal streaks + red edge vignette so the storm
+// survives downscaling to a 256px contact-sheet thumb.
+function drawStormOverlay(ctx, world) {
+  const s = world.storm;
+  // Only in a real blow (and never over the dusk log shot): the overlay
+  // is what makes the storm survive downscaling to a 256px thumb.
+  if (s <= 0.4 || world.dusk) return;
+  const k = (s - 0.4) / 0.6;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, HUD_H, PLAY_W, VIEW_H - HUD_H);
+  ctx.clip();
+  ctx.strokeStyle = `rgba(226,170,110,${0.2 + k * 0.5})`;
+  ctx.lineWidth = 3;
+  for (let i = 0; i < 26; i += 1) {
+    const x = ((i * 173 + 41) % (PLAY_W + 240)) - 120;
+    const y = HUD_H + ((i * 269 + 73) % (VIEW_H - HUD_H + 120)) - 60;
+    const len = 40 + k * 150 + (i % 5) * 18;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + len, y + len * 0.2);
+    ctx.stroke();
+  }
+  ctx.fillStyle = `rgba(150,90,40,${k * 0.22})`;
+  ctx.fillRect(0, HUD_H, PLAY_W, VIEW_H - HUD_H);
+  const vig = ctx.createRadialGradient(
+    PLAY_W / 2, HUD_H + (VIEW_H - HUD_H) / 2, (VIEW_H - HUD_H) * 0.3,
+    PLAY_W / 2, HUD_H + (VIEW_H - HUD_H) / 2, (VIEW_H - HUD_H) * 0.95,
+  );
+  vig.addColorStop(0, 'rgba(170,32,20,0)');
+  vig.addColorStop(1, `rgba(170,32,20,${k * 0.42})`);
+  ctx.fillStyle = vig;
+  ctx.fillRect(0, HUD_H, PLAY_W, VIEW_H - HUD_H);
+  ctx.restore();
+}
+
+// Sky band: a thin starry strip at the top of the playfield, just below
+// the HUD — stars, a ringed planet, and the low sun on the horizon.
+// Dust-hazed in a storm (few stars, amber wash); starrier at dusk.
+function drawSky(ctx, world) {
+  const s = world.storm;
+  const dusk = !!world.dusk;
+  const grad = ctx.createLinearGradient(0, HUD_H, 0, HUD_H + SKY_H);
+  if (dusk) {
+    // Dusk wins over the storm haze: a dark night sky, starrier.
+    grad.addColorStop(0, '#060a18');
+    grad.addColorStop(1, '#4a2a34');
+  } else if (s > 0.35) {
+    grad.addColorStop(0, '#5a3a1c');
+    grad.addColorStop(1, '#8a5a30');
+  } else {
+    grad.addColorStop(0, '#0d1626');
+    grad.addColorStop(1, '#7a4a30');
+  }
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, HUD_H, PLAY_W, SKY_H);
+  // Stars (deterministic positions — same frame every run).
+  const starCount = dusk ? 95 : s > 0.35 ? 10 : 48;
+  for (let i = 0; i < starCount; i += 1) {
+    const x = ((i * 137.5 + 31) % PLAY_W);
+    const y = HUD_H + 4 + ((i * 89.3 + 17) % (SKY_H - 16));
+    const r = 0.7 + (i % 3) * 0.5;
+    ctx.fillStyle = `rgba(240,244,255,${dusk ? 0.95 : 0.75})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  // Ringed planet, upper right.
+  const px = PLAY_W - 130;
+  const py = HUD_H + 26;
+  ctx.fillStyle = s > 0.35 ? 'rgba(214,178,130,0.85)' : '#d8c49a';
+  ctx.beginPath();
+  ctx.arc(px, py, 15, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = s > 0.35 ? 'rgba(230,200,150,0.6)' : 'rgba(240,230,200,0.9)';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.ellipse(px, py, 30, 8, -0.35, 0, Math.PI * 2);
+  ctx.stroke();
+  // Low sun on the horizon, left.
+  const sun = ctx.createRadialGradient(150, HUD_H + SKY_H - 6, 2, 150, HUD_H + SKY_H - 6, 34);
+  sun.addColorStop(0, s > 0.35 ? 'rgba(255,170,80,0.95)' : 'rgba(255,214,140,0.95)');
+  sun.addColorStop(1, 'rgba(255,170,80,0)');
+  ctx.fillStyle = sun;
+  ctx.beginPath();
+  ctx.arc(150, HUD_H + SKY_H - 6, 34, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = s > 0.35 ? '#ffb066' : '#ffe6a8';
+  ctx.beginPath();
+  ctx.arc(150, HUD_H + SKY_H - 8, 10, 0, Math.PI * 2);
+  ctx.fill();
+  // Storm haze over the sky itself (not at dusk — the night sky stays).
+  if (s > 0.35 && !dusk) {
+    ctx.fillStyle = `rgba(160,100,45,${s * 0.45})`;
+    ctx.fillRect(0, HUD_H, PLAY_W, SKY_H);
+  }
+  // Horizon line.
+  ctx.fillStyle = dusk ? 'rgba(255,190,110,0.5)' : 'rgba(255,220,170,0.55)';
+  ctx.fillRect(0, HUD_H + SKY_H - 1, PLAY_W, 1);
 }
 
 function drawMinimap(ctx, world) {
@@ -368,6 +551,14 @@ function drawMinimap(ctx, world) {
   ctx.beginPath();
   ctx.arc(x + world.rover.x * sx, y + world.rover.y * sy, 4, 0, Math.PI * 2);
   ctx.fill();
+  // Storm fogs the minimap edge: at high storm the map itself is dusted.
+  if (world.storm > 0.45) {
+    ctx.fillStyle = `rgba(160,110,60,${(world.storm - 0.45) * 1.1})`;
+    ctx.fillRect(x, y, MAP_W, MAP_H);
+    ctx.font = 'bold 10px system-ui, sans-serif';
+    ctx.fillStyle = '#ffd9a0';
+    ctx.fillText('DUST', x + MAP_W - 34, y + 12);
+  }
   ctx.strokeStyle = 'rgba(242,234,216,0.6)';
   ctx.strokeRect(x + 0, y + 0, MAP_W, MAP_H);
   ctx.font = '10px system-ui, sans-serif';
@@ -410,6 +601,12 @@ function drawHud(ctx, world, now) {
   ctx.font = '11px system-ui, sans-serif';
   ctx.fillStyle = COLORS.textDim;
   ctx.fillText(`${Math.round(world.storm * 100)}%`, stormX + 126, 40);
+  // Storm forecast (display only): next sol's base storm, from the same
+  // per-sol growth formula the world uses (base + perSol x next sol).
+  const nextStorm = clamp(STORM.baseStart + world.sol * STORM.perSol, 0.05, 1);
+  ctx.font = '10px system-ui, sans-serif';
+  ctx.fillStyle = nextStorm > 0.6 ? COLORS.danger : COLORS.textDim;
+  ctx.fillText(`next sol ~${Math.round(nextStorm * 100)}%`, stormX, 53);
 
   // Battery.
   const batX = 660;
@@ -577,13 +774,17 @@ function drawScreen(ctx, title, lines, accent, footer) {
   ctx.textAlign = 'left';
 }
 
-// The camera: follows the rover, clamped so it never shows past the map.
+// The camera: follows the rover (or a staged focus point), clamped so it
+// never shows past the map. `world.camZoom` is a staging-only render
+// setting: <1 zooms out (cover), >1 zooms in (log shot). 1 is normal play.
 export function cameraFor(world) {
-  const vw = VIEW_W - LOG_W;
-  const vh = VIEW_H - HUD_H;
-  const x = clamp(world.rover.x - vw / 2, 0, WORLD_W - vw);
-  const y = clamp(world.rover.y - vh / 2, 0, WORLD_H - vh);
-  return { x, y: y + 0, w: vw, h: vh, ox: 0, oy: HUD_H };
+  const z = world.camZoom || 1;
+  const vw = (VIEW_W - LOG_W) / z;
+  const vh = (VIEW_H - HUD_H) / z;
+  const focus = world.camFocus || world.rover;
+  const x = clamp(focus.x - vw / 2, 0, Math.max(0, WORLD_W - vw));
+  const y = clamp(focus.y - vh / 2, 0, Math.max(0, WORLD_H - vh));
+  return { x, y, w: vw, h: vh, ox: 0, oy: HUD_H, z };
 }
 
 export function render(ctx, world, view) {
@@ -595,7 +796,9 @@ export function render(ctx, world, view) {
   ctx.beginPath();
   ctx.rect(0, HUD_H, VIEW_W - LOG_W, VIEW_H - HUD_H);
   ctx.clip();
-  ctx.translate(-cam.x, -cam.y + HUD_H);
+  ctx.translate(0, HUD_H);
+  ctx.scale(cam.z, cam.z);
+  ctx.translate(-cam.x, -cam.y);
   drawGround(ctx, world, { x: cam.x, y: cam.y, w: cam.w, h: cam.h });
   for (const site of world.sites) drawSite(ctx, world, site, world.elapsed);
   for (const dome of world.domes) drawDome(ctx, world, dome, world.elapsed);
@@ -608,6 +811,8 @@ export function render(ctx, world, view) {
   drawStorm(ctx, world, { x: cam.x, y: cam.y, w: cam.w, h: cam.h });
   ctx.restore();
 
+  drawSky(ctx, world);
+  drawStormOverlay(ctx, world);
   drawHud(ctx, world, world.elapsed);
   drawLog(ctx, world);
   drawMinimap(ctx, world);

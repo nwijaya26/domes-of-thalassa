@@ -135,6 +135,8 @@ export function stageShot(name, world, step) {
       const near = distance(world.rover.x, world.rover.y, ice.x, ice.y) < ROVER.workRange + 20;
       if (near && world.rover.cargo.water >= 2) break;
     }
+    // Staging-only render flags: frost tint + halo around the ice field.
+    world.frost = true;
     return { screen: 'play' };
   }
   if (name === 'storm') {
@@ -177,6 +179,17 @@ export function stageShot(name, world, step) {
       stepFn(pilotInput(world, goal), STEP);
       if (world.sites.every((site) => site.found)) break;
     }
+    // Staging-only render flags: dusk palette + dome lamplight, and a
+    // tight camera on the rover + relay + nearest dome (midpoint focus).
+    world.dusk = true;
+    world.camZoom = 1.45;
+    const nearDome = nearestDome(world, world.rover.x, world.rover.y);
+    if (nearDome) {
+      world.camFocus = {
+        x: (world.rover.x + nearDome.dome.x) / 2,
+        y: (world.rover.y + nearDome.dome.y) / 2,
+      };
+    }
     return { screen: 'play' };
   }
   // Cover: ordinary mid-game play, a few sols in.
@@ -184,5 +197,8 @@ export function stageShot(name, world, step) {
   world.solTime = 25;
   steadyDomes(world);
   run(world, 45, (w) => goalFor(w, null), stepFn);
+  // Staging-only render flag: wide camera — two domes + rover + a site
+  // in one frame.
+  world.camZoom = 0.72;
   return { screen: 'play' };
 }

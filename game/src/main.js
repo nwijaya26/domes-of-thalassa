@@ -47,7 +47,9 @@ function toWorld(clientX, clientY) {
   const sx = (clientX - rect.left) * scaleX;
   const sy = (clientY - rect.top) * scaleY;
   const cam = cameraFor(world);
-  return { x: sx + cam.x, y: sy - cam.oy + cam.y, sx, sy };
+  const z = cam.z || 1;
+  // Inverse of the render transform: screen -> world under camera zoom.
+  return { x: cam.x + sx / z, y: cam.y + (sy - cam.oy) / z, sx, sy };
 }
 
 function buttonAt(sx, sy) {
