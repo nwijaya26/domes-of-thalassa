@@ -1,0 +1,133 @@
+// Staged screenshot scenes (?shot=cover|ice|storm|log). Each one plays the
+// real rules forward from a fresh world, steered by a simple autopilot
+// (drive at the nearest site with stock, work it, haul the cargo to the
+// neediest dome), so the frame is what real play looks like and the same
+// seed always gives the same frame.
+import { DOME, ROVER } from './config.js';
+import { angleDelta, distance } from './random.js';
+import { cargoFull } from './rover.js';
+import { nearestDome, resetWorld } from './world.js';
+
+const STEP = 1 / 30;
+
+/** Steer toward `goal`; hold work once inside its radius. */
+function pilotInput(world, goal) {
+  const rover = world.rover;
+  const input = { up: false, down: false, left: false, right: false, work: false, scan: false };
+  const dist = distance(rover.x, rover.y, goal.x, goal.y);
+  if (dist < goal.radius) {
+    input.work = true;
+    return input;
+  }
+  const want = Math.atan2(goal.y - rover.y, goal.x - rover.x);
+  const turn = angleDelta(rover.angle, want);
+  if (turn > 0.22) input.right = true;
+  else if (turn < -0.22) input.left = true;
+  input.up = Math.abs(turn) < 1.1;
+  return input;
+}
+
+function run(world, seconds, pickGoal, stepFn) {
+  const steps = Math.floor(seconds / STEP);
+  for (let i = 0; i < steps; i += 1) {
+    if (world.over) break;
+    const goal = pickGoal(world);
+    if (!goal) break;
+    const input = pilotInput(world, goal);
+    stepFn(input, STEP);
+  }
+}
+
+function nearestStockSite(world) {
+  let best = null;
+  let bestDist = Infinity;
+  for (const site of world.sites) {
+    if (!site.yield || site.stock <= 0) continue;
+    const d = distance(world.rover.x, world.rover.y, site.x, site.y);
+    if (d < bestDist) {
+      bestDist = d;
+      best = site;
+    }
+  }
+  return best;
+}
+
+function goalFor(world, forcedKind) {
+  if (cargoFull(world.rover)) {
+    const hit = nearestDome(world, world.rover.x, world.rover.y);
+    if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
+  }
+  if (world.rover.battery < 30) {
+    const hit = nearestDome(world, world.rover.x, world.rover.y);
+    if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
+  }
+  if (forcedKind) {
+    const site = world.sites.find((s) => s.kind === forcedKind);
+    if (site) return { x: site.x, y: site.y, radius: ROVER.workRange + 20 };
+  }
+  const site = nearestStockSite(world);
+  if (site) return { x: site.x, y: site.y, radius: ROVER.workRange + 20 };
+  const hit = nearestDome(world, world.rover.x, world.rover.y);
+  if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
+  return null;
+}
+
+// Top the domes up before a long staged run so the storm cannot kill the
+// scene while the autopilot is still driving.
+function steadyDomes(world) {
+  for (const dome of world.domes) {
+    dome.water = Math.max(dome.water, 70);
+    dome.power = Math.max(dome.power, 70);
+    dome.integrity = Math.max(dome.integrity, 90);
+  }
+}
+
+/**
+ * Set `world` to the named scene and return the screen to draw over it.
+ * `step` is the world's step function, passed in to keep this module free
+ * of a circular import with world.js.
+ */
+export function stageShot(name, world, step) {
+  resetWorld(world, world.seed);
+  world.phase = 'play';
+  const stepFn = (input, dt) => step(world, input, dt);
+  if (name === 'ice') {
+    run(world, 40, (w) => goalFor(w, 'ice'), stepFn);
+    // Freeze mid-harvest at the ice field, cargo part full.
+    return { screen: 'play' };
+  }
+  if (name === 'storm') {
+    world.sol = 18;
+    world.solTime = 32;
+    steadyDomes(world);
+    const cinder = world.domes.find((d) => d.name === 'CINDER');
+    if (cinder) {
+      cinder.integrity = 32;
+      cinder.water = 18;
+    }
+    run(world, 45, (w) => goalFor(w, 'wreck'), stepFn);
+    return { screen: 'play' };
+  }
+  if (name === 'log') {
+    world.sol = 24;
+    world.solTime = 20;
+    steadyDomes(world);
+    // Visit every site in turn so the log fills with findings.
+    const queue = ['ice', 'vent', 'wreck', 'fossil', 'relay'];
+    run(world, 150, (w) => {
+      const next = queue.find((kind) => {
+        const site = w.sites.find((s) => s.kind === kind);
+        return site && !site.found;
+      });
+      if (next) return goalFor(w, next);
+      return goalFor(w, 'fossil');
+    }, stepFn);
+    return { screen: 'play' };
+  }
+  // Cover: ordinary mid-game play, a few sols in.
+  world.sol = 4;
+  world.solTime = 25;
+  steadyDomes(world);
+  run(world, 45, (w) => goalFor(w, null), stepFn);
+  return { screen: 'play' };
+}

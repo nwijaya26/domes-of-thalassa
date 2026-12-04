@@ -11,12 +11,8 @@ import { cpSync, existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  DOSSIER_MAX_BYTES,
-  DOSSIER_MAX_IMAGES,
   DossierError,
-  GAME_PATH_MAX_BYTES,
   buildDossier,
-  refusalReport,
   type DossierCaps,
 } from './vendor/makefun-game.ts';
 
@@ -34,25 +30,26 @@ if (existsSync(join(repoRoot, 'screenshots'))) {
 }
 
 // The caps the sealed scorer enforces on the handed-in output. They match
-// the gate's rows: dossier text, screenshot count and size, game file
-// count and bytes, and path length.
+// the gate's rows: dossier text, screenshot count (4) and size, game file
+// count and bytes, path length, and the dossier's own 1.5 MiB ceiling.
 const caps: DossierCaps = {
   text_max_bytes: 163840,
-  screenshots: { max: DOSSIER_MAX_IMAGES, max_bytes: 262144 },
+  screenshots: { max: 4, max_bytes: 262144 },
   game_max_files: 993,
   game_max_bytes: 50331648,
-  game_path_max_bytes: GAME_PATH_MAX_BYTES,
+  game_path_max_bytes: 1000,
 };
+const DOSSIER_LIMIT_BYTES = 1572864;
 
 try {
   const dossier = buildDossier(outDir, caps);
-  if (Buffer.byteLength(dossier, 'utf8') > DOSSIER_MAX_BYTES) {
-    throw new Error(`dossier over ${DOSSIER_MAX_BYTES} bytes`);
+  if (Buffer.byteLength(dossier, 'utf8') > DOSSIER_LIMIT_BYTES) {
+    throw new Error(`dossier over ${DOSSIER_LIMIT_BYTES} bytes`);
   }
   writeFileSync(join(outDir, 'dossier.json'), dossier);
 } catch (err) {
   if (err instanceof DossierError) {
-    console.error(refusalReport(outDir, 'game', caps, err));
+    console.error(`dossier refused: ${err.message}`);
     process.exit(1);
   }
   throw err;
