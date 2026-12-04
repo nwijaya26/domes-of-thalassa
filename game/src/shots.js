@@ -92,8 +92,17 @@ export function stageShot(name, world, step) {
   world.phase = 'play';
   const stepFn = (input, dt) => step(world, input, dt);
   if (name === 'ice') {
-    run(world, 40, (w) => goalFor(w, 'ice'), stepFn);
-    // Freeze mid-harvest at the ice field, cargo part full.
+    // Drive to the ice field and freeze mid-harvest, cargo part full —
+    // the frame must show the ice itself, not the dome the haul ends at.
+    const ice = world.sites.find((s) => s.kind === 'ice');
+    const steps = Math.floor(60 / STEP);
+    for (let i = 0; i < steps; i += 1) {
+      if (world.over) break;
+      const input = pilotInput(world, { x: ice.x, y: ice.y, radius: ROVER.workRange + 20 });
+      stepFn(input, STEP);
+      const near = distance(world.rover.x, world.rover.y, ice.x, ice.y) < ROVER.workRange + 20;
+      if (near && world.rover.cargo.water >= 2) break;
+    }
     return { screen: 'play' };
   }
   if (name === 'storm') {
@@ -114,7 +123,7 @@ export function stageShot(name, world, step) {
     steadyDomes(world);
     // Visit every site in turn so the log fills with findings.
     const queue = ['ice', 'vent', 'wreck', 'fossil', 'relay'];
-    run(world, 150, (w) => {
+    run(world, 260, (w) => {
       const next = queue.find((kind) => {
         const site = w.sites.find((s) => s.kind === kind);
         return site && !site.found;
