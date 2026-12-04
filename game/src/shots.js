@@ -53,12 +53,24 @@ function nearestStockSite(world) {
 }
 
 function goalFor(world, forcedKind) {
-  if (cargoFull(world.rover)) {
-    const hit = nearestDome(world, world.rover.x, world.rover.y);
+  const rover = world.rover;
+  // A dome about to fail comes first: haul salvage to it, or go get some.
+  const hurting = world.domes
+    .filter((dome) => dome.alive && dome.integrity < 55)
+    .sort((a, b) => a.integrity - b.integrity)[0];
+  if (hurting && rover.cargo.salvage > 0) {
+    return { x: hurting.x, y: hurting.y, radius: DOME.radius + ROVER.dockRange - 20 };
+  }
+  if (hurting && rover.cargo.salvage === 0) {
+    const salvageSite = world.sites.find((s) => s.yield === 'salvage' && s.stock > 0);
+    if (salvageSite) return { x: salvageSite.x, y: salvageSite.y, radius: ROVER.workRange + 20 };
+  }
+  if (cargoFull(rover)) {
+    const hit = nearestDome(world, rover.x, rover.y);
     if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
   }
-  if (world.rover.battery < 30) {
-    const hit = nearestDome(world, world.rover.x, world.rover.y);
+  if (rover.battery < 30) {
+    const hit = nearestDome(world, rover.x, rover.y);
     if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
   }
   if (forcedKind) {
@@ -67,7 +79,7 @@ function goalFor(world, forcedKind) {
   }
   const site = nearestStockSite(world);
   if (site) return { x: site.x, y: site.y, radius: ROVER.workRange + 20 };
-  const hit = nearestDome(world, world.rover.x, world.rover.y);
+  const hit = nearestDome(world, rover.x, rover.y);
   if (hit) return { x: hit.dome.x, y: hit.dome.y, radius: DOME.radius + ROVER.dockRange - 20 };
   return null;
 }
@@ -118,12 +130,12 @@ export function stageShot(name, world, step) {
     return { screen: 'play' };
   }
   if (name === 'log') {
-    world.sol = 24;
+    world.sol = 18;
     world.solTime = 20;
     steadyDomes(world);
     // Visit every site in turn so the log fills with findings.
     const queue = ['ice', 'vent', 'wreck', 'fossil', 'relay'];
-    run(world, 260, (w) => {
+    run(world, 220, (w) => {
       const next = queue.find((kind) => {
         const site = w.sites.find((s) => s.kind === kind);
         return site && !site.found;

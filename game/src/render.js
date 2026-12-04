@@ -170,7 +170,7 @@ function drawSite(ctx, world, site, now) {
     if (site.found && site.yield) {
       ctx.font = '12px system-ui, sans-serif';
       ctx.fillStyle = site.stock > 0 ? COLORS.ice : COLORS.danger;
-      ctx.fillText(site.kind === 'vent' ? 'endless heat' : `stock ${site.stock}`, site.x, site.y + 74);
+      ctx.fillText(site.kind === 'vent' ? 'endless heat' : `stock ${Math.floor(site.stock)}`, site.x, site.y + 74);
     }
   }
 }
